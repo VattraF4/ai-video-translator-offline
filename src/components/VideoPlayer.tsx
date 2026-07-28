@@ -14,7 +14,7 @@ import {
   FastForward
 } from 'lucide-react';
 import { DubbingSegment } from '../types';
-import { formatTime } from '../utils/audio';
+import { formatTime, speakWebSpeech } from '../utils/audio';
 
 interface VideoPlayerProps {
   videoUrl: string;
@@ -61,7 +61,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const [showSubtitles, setShowSubtitles] = useState<boolean>(true);
   const [showSecondarySub, setShowSecondarySub] = useState<boolean>(true);
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1.0);
-  const [activeDubbedAudioUrl, setActiveDubbedAudioUrl] = useState<string | null>(null);
+  const [isSpeechPlaying, setIsSpeechPlaying] = useState<boolean>(false);
   const [lastTriggeredSegId, setLastTriggeredSegId] = useState<string | null>(null);
   const [showMixer, setShowMixer] = useState<boolean>(false);
 
@@ -69,11 +69,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   useEffect(() => {
     if (videoRef.current) {
       // If ducking is active and an audio clip is playing, lower video volume
-      const isDubPlaying = activeDubbedAudioUrl && audioRef.current && !audioRef.current.paused;
-      const targetVideoVol = isDubPlaying && duckOriginal ? originalVolume * 0.2 : originalVolume;
+      const targetVideoVol = isSpeechPlaying && duckOriginal ? originalVolume * 0.2 : originalVolume;
       videoRef.current.volume = Math.max(0, Math.min(1, targetVideoVol));
     }
-  }, [originalVolume, activeDubbedAudioUrl, duckOriginal]);
+  }, [originalVolume, isSpeechPlaying, duckOriginal]);
 
   useEffect(() => {
     if (audioRef.current) {
@@ -99,6 +98,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       } else if (!isPlaying && !videoRef.current.paused) {
         videoRef.current.pause();
         if (audioRef.current) audioRef.current.pause();
+        if (window.speechSynthesis) window.speechSynthesis.cancel();
+        setIsSpeechPlaying(false);
       }
     }
   }, [isPlaying]);
@@ -111,23 +112,20 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   // Trigger segment audio playback when entering segment timestamp
   useEffect(() => {
     if (!currentSegment) {
-      if (activeDubbedAudioUrl) {
-        setActiveDubbedAudioUrl(null);
-      }
       return;
     }
 
-    if (currentSegment.id !== lastTriggeredSegId && currentSegment.audioUrl && currentSegment.audioStatus === 'ready') {
+    if (currentSegment.id !== lastTriggeredSegId && currentSegment.audioStatus === 'ready') {
       setLastTriggeredSegId(currentSegment.id);
-      setActiveDubbedAudioUrl(currentSegment.audioUrl);
-
-      if (audioRef.current && isPlaying) {
-        audioRef.current.src = currentSegment.audioUrl;
-        audioRef.current.currentTime = Math.max(0, currentTime - currentSegment.startTime);
-        audioRef.current.play().catch((err) => console.log('Audio autoplay blocked', err));
+      
+      if (isPlaying) {
+        setIsSpeechPlaying(true);
+        speakWebSpeech(currentSegment.translatedText, targetLang).then(() => {
+          setIsSpeechPlaying(false);
+        });
       }
     }
-  }, [currentSegment, currentTime, isPlaying, lastTriggeredSegId]);
+  }, [currentSegment, isPlaying, lastTriggeredSegId, targetLang]);
 
   // Time update listener
   const handleTimeUpdate = () => {

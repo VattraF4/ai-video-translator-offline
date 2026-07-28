@@ -7,7 +7,7 @@ import { UploadModal } from './components/UploadModal';
 import { ExportModal } from './components/ExportModal';
 import { DubbingProject, DubbingSegment, PresetVideo, VoicePersona } from './types';
 import { AVAILABLE_VOICES, PRESET_VIDEOS } from './data/presets';
-import { pcmToWavDataUri, generateOfflineSyntheticWav, speakWebSpeech } from './utils/audio';
+import { speakWebSpeech } from './utils/audio';
 import { Film, Sparkles, RefreshCw, AlertCircle, Volume2, CheckCircle2, Wifi, WifiOff } from 'lucide-react';
 
 export default function App() {
@@ -65,7 +65,7 @@ export default function App() {
     setTimeout(() => setNotification(null), 4000);
   };
 
-  // Generate TTS Audio for a single segment (Supports both Online Gemini AI & Offline Web Speech)
+  // Generate TTS Audio for a single segment (Offline Web Speech)
   const handleGenerateSegmentAudio = async (segmentId: string) => {
     const seg = project.segments.find((s) => s.id === segmentId);
     if (!seg || !seg.translatedText) return;
@@ -78,76 +78,20 @@ export default function App() {
       ),
     }));
 
-    // OFFLINE MODE or NO API KEY
-    if (isOfflineMode || !hasApiKey) {
-      setTimeout(() => {
-        const duration = Math.max(1.5, seg.endTime - seg.startTime);
-        const wavUrl = generateOfflineSyntheticWav(seg.translatedText, duration);
-
-        setProject((prev) => ({
-          ...prev,
-          segments: prev.segments.map((s) =>
-            s.id === segmentId
-              ? { ...s, audioUrl: wavUrl, audioStatus: 'ready' }
-              : s
-          ),
-        }));
-
-        // Trigger Web Speech synthesis
-        speakWebSpeech(seg.translatedText, 'km-KH');
-        showToast('Generated Khmer offline voice for line!', 'success');
-      }, 300);
-      return;
-    }
-
-    // ONLINE AI MODE
-    try {
-      const res = await fetch('/api/generate-tts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text: seg.translatedText,
-          voiceName: project.selectedVoice.voiceName,
-          emotionTag: seg.emotionTag,
-          detectedTone: seg.detectedTone,
-          targetLanguage: project.targetLanguage,
-        }),
-      });
-
-      const data = await res.json();
-      if (data.success && data.base64Pcm) {
-        const wavUrl = pcmToWavDataUri(data.base64Pcm);
-
-        setProject((prev) => ({
-          ...prev,
-          segments: prev.segments.map((s) =>
-            s.id === segmentId
-              ? { ...s, audioUrl: wavUrl, audioStatus: 'ready' }
-              : s
-          ),
-        }));
-        showToast('Generated Khmer AI neural voice!', 'success');
-      } else {
-        throw new Error(data.error || 'Online AI speech failed');
-      }
-    } catch (err: any) {
-      console.warn('Online AI TTS failed, falling back to offline Web Speech:', err);
-      // Seamless Fallback to Offline Mode
-      const duration = Math.max(1.5, seg.endTime - seg.startTime);
-      const wavUrl = generateOfflineSyntheticWav(seg.translatedText, duration);
-
+    setTimeout(() => {
       setProject((prev) => ({
         ...prev,
         segments: prev.segments.map((s) =>
           s.id === segmentId
-            ? { ...s, audioUrl: wavUrl, audioStatus: 'ready' }
+            ? { ...s, audioStatus: 'ready', audioUrl: '' }
             : s
         ),
       }));
 
+      // Trigger Web Speech synthesis
       speakWebSpeech(seg.translatedText, 'km-KH');
-      showToast('Generated offline Khmer voice for line (Fallback)!', 'info');
-    }
+      showToast('Generated Khmer offline voice for line!', 'success');
+    }, 300);
   };
 
   // Batch Dubbing for all segments in sequence

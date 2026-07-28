@@ -185,12 +185,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     {/* Actions */}
                     <td className="py-2.5 px-3 align-top text-right">
                       <div className="flex items-center justify-end space-x-1">
-                        {seg.audioUrl && (
+                        {seg.audioStatus === 'ready' && (
                           <button
                             onClick={() => {
-                              const audio = new Audio(seg.audioUrl);
-                              audio.play().catch((err) => console.error(err));
-                              speakWebSpeech(seg.translatedText, 'km-KH');
+                              speakWebSpeech(seg.translatedText, targetLang);
                             }}
                             className="p-1 rounded text-emerald-600 hover:bg-emerald-50"
                             title="Play dubbed voice"
