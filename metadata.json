@@ -1,0 +1,6 @@
+{
+  "name": "AI Video Voice Translator & Dubbing Studio",
+  "description": "Translate and dub videos into Khmer and other languages with AI voice tone preservation, script editing, and multi-track preview.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
