@@ -229,6 +229,79 @@ ${customPrompt ? `Additional User Request: ${customPrompt}` : ''}
     }
   });
 
+  /**
+   * API Endpoint: Proxy for Google Translate TTS
+   * This bypasses browser CORS and referer blocks to fetch reliable Khmer audio without API keys.
+   */
+  app.get('/api/google-tts', async (req, res) => {
+    try {
+      const { text, lang = 'km' } = req.query;
+      if (!text || typeof text !== 'string') {
+        return res.status(400).send('Text is required');
+      }
+
+      const url = `https://translate.googleapis.com/translate_tts?ie=UTF-8&tl=${lang}&client=gtx&q=${encodeURIComponent(text)}`;
+      
+      const https = await import('https');
+      https.get(url, (googleRes) => {
+        if (googleRes.statusCode !== 200) {
+          return res.status(googleRes.statusCode || 500).send('Failed to fetch from Google TTS');
+        }
+        res.setHeader('Content-Type', 'audio/mpeg');
+        googleRes.pipe(res);
+      }).on('error', (err) => {
+        console.error('Google TTS Proxy Error:', err);
+        res.status(500).send('Proxy error');
+      });
+    } catch (error) {
+      console.error('Proxy exception:', error);
+      res.status(500).send('Server error');
+    }
+  });
+
+  /**
+   * API Endpoint: Batch Proxy for Google Translate TTS
+   * Accepts an array of texts, fetches them sequentially, and streams a single concatenated MP3.
+   */
+  app.post('/api/google-tts-batch', async (req, res) => {
+    try {
+      const { texts, lang = 'km' } = req.body;
+      if (!Array.isArray(texts) || texts.length === 0) {
+        return res.status(400).send('Array of texts is required');
+      }
+
+      res.setHeader('Content-Type', 'audio/mpeg');
+      res.setHeader('Content-Disposition', 'attachment; filename="full-script-audio.mp3"');
+
+      const https = await import('https');
+      
+      for (const text of texts) {
+        if (!text.trim()) continue;
+        const url = `https://translate.googleapis.com/translate_tts?ie=UTF-8&tl=${lang}&client=gtx&q=${encodeURIComponent(text)}`;
+        
+        await new Promise<void>((resolve, reject) => {
+          https.get(url, (googleRes) => {
+            if (googleRes.statusCode !== 200) {
+              reject(new Error(`Failed to fetch part: ${googleRes.statusCode}`));
+              return;
+            }
+            googleRes.on('data', (chunk) => res.write(chunk));
+            googleRes.on('end', () => resolve());
+            googleRes.on('error', reject);
+          }).on('error', reject);
+        });
+      }
+      res.end();
+    } catch (error) {
+      console.error('Batch TTS error:', error);
+      if (!res.headersSent) {
+        res.status(500).send('Server error');
+      } else {
+        res.end();
+      }
+    }
+  });
+
   // Vite Middleware for development mode
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({

@@ -8,7 +8,7 @@ import { ExportModal } from './components/ExportModal';
 import { DubbingProject, DubbingSegment, PresetVideo, VoicePersona } from './types';
 import { AVAILABLE_VOICES, PRESET_VIDEOS } from './data/presets';
 import { speakWebSpeech } from './utils/audio';
-import { Film, Sparkles, RefreshCw, AlertCircle, Volume2, CheckCircle2, Wifi, WifiOff } from 'lucide-react';
+import { Film, Sparkles, RefreshCw, AlertCircle, Volume2, CheckCircle2, Wifi, WifiOff, Play, Download } from 'lucide-react';
 
 export default function App() {
   const defaultPreset = PRESET_VIDEOS[0];
@@ -78,20 +78,19 @@ export default function App() {
       ),
     }));
 
-    setTimeout(() => {
-      setProject((prev) => ({
-        ...prev,
-        segments: prev.segments.map((s) =>
-          s.id === segmentId
-            ? { ...s, audioStatus: 'ready', audioUrl: '' }
-            : s
-        ),
-      }));
+    // Set segment state to ready immediately
+    setProject((prev) => ({
+      ...prev,
+      segments: prev.segments.map((s) =>
+        s.id === segmentId
+          ? { ...s, audioStatus: 'ready', audioUrl: '' }
+          : s
+      ),
+    }));
 
-      // Trigger Web Speech synthesis
-      speakWebSpeech(seg.translatedText, 'km-KH');
-      showToast('Generated Khmer offline voice for line!', 'success');
-    }, 300);
+    // Trigger Web Speech synthesis
+    speakWebSpeech(seg.translatedText, 'km-KH');
+    showToast('Generated Khmer offline voice for line!', 'success');
   };
 
   // Batch Dubbing for all segments in sequence
@@ -456,7 +455,7 @@ export default function App() {
                         {project.selectedVoice.name}
                       </p>
                       <p className="text-[10px] text-slate-500 truncate">
-                        {project.selectedVoice.gender} • Gemini TTS
+                        {project.selectedVoice.gender} • Offline TTS
                       </p>
                     </div>
                   </div>
@@ -500,24 +499,75 @@ export default function App() {
               </div>
             </div>
 
-            {/* Quick Stats / Rendering Engine Box */}
-            <div className="mt-auto bg-slate-900 rounded-xl p-4 text-white shadow-md">
-              <div className="flex items-center gap-2 mb-3">
+            {/* Full Script Audio Export Box */}
+            <div className="mt-auto bg-slate-900 rounded-xl p-5 text-white shadow-md flex flex-col gap-3">
+              <div className="flex items-center gap-2 mb-1">
                 <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></div>
                 <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
-                  Rendering Engine
+                  Full Script Audio
                 </span>
               </div>
-              <div className="flex justify-between items-end">
-                <div>
-                  <p className="text-2xl font-light italic">82%</p>
-                  <p className="text-[10px] text-slate-400">Final Processing...</p>
-                </div>
-                <div className="text-right">
-                  <p className="text-[10px] text-slate-400">ETA</p>
-                  <p className="text-sm font-semibold text-emerald-400">45s</p>
-                </div>
-              </div>
+              <button
+                onClick={async () => {
+                  showToast('Generating full script audio...', 'info');
+                  try {
+                    const texts = project.segments.map(s => s.translatedText);
+                    const tl = project.targetLanguage.toLowerCase();
+                    const targetLang = tl.includes('khmer') || tl.includes('km') ? 'km' : (tl.includes('chinese') || tl.includes('zh') ? 'zh-CN' : project.targetLanguage.split('-')[0].trim());
+                    const res = await fetch('/api/google-tts-batch', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ texts, lang: targetLang })
+                    });
+                    if (!res.ok) throw new Error('Failed');
+                    const blob = await res.blob();
+                    const url = URL.createObjectURL(blob);
+                    const audio = new Audio(url);
+                    audio.play();
+                    audio.onended = () => URL.revokeObjectURL(url);
+                    showToast('Playing full script audio!', 'success');
+                  } catch (e) {
+                    showToast('Failed to play full audio', 'error');
+                  }
+                }}
+                className="w-full py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-lg transition-all shadow flex items-center justify-center gap-2"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                Play Full Audio
+              </button>
+              
+              <button
+                onClick={async () => {
+                  showToast('Preparing full audio download...', 'info');
+                  try {
+                    const texts = project.segments.map(s => s.translatedText);
+                    const tl = project.targetLanguage.toLowerCase();
+                    const targetLang = tl.includes('khmer') || tl.includes('km') ? 'km' : (tl.includes('chinese') || tl.includes('zh') ? 'zh-CN' : project.targetLanguage.split('-')[0].trim());
+                    const res = await fetch('/api/google-tts-batch', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ texts, lang: targetLang })
+                    });
+                    if (!res.ok) throw new Error('Failed');
+                    const blob = await res.blob();
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `full-script-audio-${targetLang}.mp3`;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                    showToast('Downloaded full script audio!', 'success');
+                  } catch (e) {
+                    showToast('Failed to download audio', 'error');
+                  }
+                }}
+                className="w-full py-2 bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold rounded-lg transition-all shadow flex items-center justify-center gap-2"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Download Full Audio
+              </button>
             </div>
           </div>
         </div>

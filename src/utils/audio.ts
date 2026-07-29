@@ -26,31 +26,67 @@ export function formatTime(seconds: number, includeMs = false): string {
  */
 
 
+let currentAudio: HTMLAudioElement | null = null;
+
 /**
- * Speech synthesis fallback using browser Web Speech API
+ * Speech synthesis using Google Translate TTS (best quality) with browser Web Speech API fallback
  */
 export function speakWebSpeech(text: string, lang = 'km-KH', rate = 1.0): Promise<void> {
   return new Promise((resolve) => {
-    if (!('speechSynthesis' in window)) {
-      resolve();
-      return;
+    // Stop any currently playing audio
+    if (currentAudio) {
+      currentAudio.pause();
+      currentAudio.currentTime = 0;
+    }
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
     }
 
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = lang;
-    utterance.rate = rate;
-
-    // Try to find a matching voice
-    const voices = window.speechSynthesis.getVoices();
-    const matchedVoice = voices.find((v) => v.lang.startsWith(lang.split('-')[0]));
-    if (matchedVoice) {
-      utterance.voice = matchedVoice;
+    // Map display names to ISO codes for Google TTS
+    let targetLang = 'en';
+    const langLower = lang.toLowerCase();
+    if (langLower.includes('khmer') || langLower.includes('km')) {
+      targetLang = 'km';
+    } else if (langLower.includes('chinese') || langLower.includes('zh')) {
+      targetLang = 'zh-CN';
+    } else {
+      targetLang = lang.split('-')[0].trim();
     }
 
-    utterance.onend = () => resolve();
-    utterance.onerror = () => resolve();
+    const url = `/api/google-tts?lang=${targetLang}&text=${encodeURIComponent(text)}`;
+    
+    const fallbackToWebSpeech = () => {
+      if (!('speechSynthesis' in window)) {
+        resolve();
+        return;
+      }
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = lang;
+      utterance.rate = rate;
+      const voices = window.speechSynthesis.getVoices();
+      let matchedVoice = voices.find((v) => v.lang.startsWith(targetLang));
+      if (matchedVoice) {
+        utterance.voice = matchedVoice;
+      } else if (voices.length > 0) {
+        matchedVoice = voices.find((v) => v.default) || voices[0];
+        utterance.voice = matchedVoice;
+        utterance.lang = matchedVoice.lang;
+      }
+      utterance.onend = () => resolve();
+      utterance.onerror = () => resolve();
+      window.speechSynthesis.speak(utterance);
+    };
 
-    window.speechSynthesis.speak(utterance);
+    currentAudio = new Audio(url);
+    currentAudio.playbackRate = rate;
+    currentAudio.onended = () => resolve();
+    currentAudio.onerror = () => {
+      console.warn('Backend proxy failed, falling back to Web Speech');
+      fallbackToWebSpeech();
+    };
+    currentAudio.play().catch((err) => {
+      console.warn('Audio play blocked:', err);
+      fallbackToWebSpeech();
+    });
   });
 }

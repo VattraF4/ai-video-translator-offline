@@ -107,7 +107,7 @@ export const VoiceStudio: React.FC<VoiceStudioProps> = ({
                         {isSelected && <Check className="w-4 h-4 text-indigo-600" />}
                       </h3>
                       <span className="text-[10px] uppercase font-semibold text-slate-400">
-                        {voice.gender} • Gemini TTS Voice
+                        {voice.gender} • Offline TTS Voice
                       </span>
                     </div>
 
